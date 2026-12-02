@@ -1,0 +1,21 @@
+flowchart TB
+    subgraph Offline["Phase 1–3: Offline Ingestion & Indexing (notebooks/rag_pipeline.ipynb)"]
+        A["15 Public Medical PDFs<br/>(NIH/NHLBI, NIDDK, NIGMS, CDC, FDA, First Aid)<br/>data/raw/ · 432 pages"] --> B["PDF Text Extraction & Inspection<br/>(pypdf · 407 extractable pages)"]
+        B --> C["Text Cleaning & Normalization<br/>(Preserves HbA1c, mmHg, COPD, headings)<br/>data/processed/cleaned_pages.json"]
+        C --> D["Recursive Chunking<br/>(750 chars, 150 overlap + page metadata)<br/>data/processed/chunks.json"]
+        D --> E["Semantic Embeddings<br/>(all-MiniLM-L6-v2 · 384-dim)"]
+        E --> F[("ChromaDB Persistent Vector Store<br/>backend/data/vector_store/<br/>1,258 indexed chunks + rag_config.json")]
+    end
+
+    subgraph Online["Phase 4–5: Real-Time Medical RAG Application"]
+        U["User / Student / Researcher"] --> ST["Streamlit Chat UI<br/>frontend/app.py<br/>(Educational Disclaimer · History · Citations)"]
+        ST -->|"HTTP REST (JSON)<br/>api_client.py"| API["FastAPI Backend<br/>backend/app/main.py"]
+        API -->|"GET /health"| HC["Startup Readiness Check<br/>(Vector Store + Ollama Status)"]
+        API -->|"POST /query"| RET["RetrievalService<br/>(all-MiniLM-L6-v2 + ChromaDB Top-K,<br/>cosine similarity >= 0.25)"]
+        F -.->|"Loaded once at startup"| RET
+        RET -->|"Ranked Excerpts + Page Metadata"| GEN["GenerationService<br/>(Safety Policy + Emergency Detector +<br/>Grounded Prompting)"]
+        GEN -->|"HTTP /api/chat"| OLL["Local Ollama LLM<br/>(qwen2.5:1.5b · Offline Inference)"]
+        OLL -->|"Grounded Answer + Inline Citations"| GEN
+        GEN -->|"QueryResponse<br/>(Answer + SourceCitations + Disclaimer)"| API
+        API --> ST
+    end
